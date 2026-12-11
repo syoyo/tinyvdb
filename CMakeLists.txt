@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.5...3.28)
 
 project(tinyvdb VERSION 0.9.1 LANGUAGES C CXX)
 
@@ -149,7 +149,7 @@ add_library(tinyvdb_mesh_ops STATIC
 target_link_libraries(tinyvdb_mesh_ops PUBLIC tinyvdb_math)
 # tinyvdb_sparse_tree depends on tinyvdb_io.h types (and tvdb_file_open at runtime)
 target_link_libraries(tinyvdb_mesh_ops PUBLIC tinyvdb)
-target_include_directories(tinyvdb_mesh_ops PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(tinyvdb_mesh_ops PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>)
 
 include(CheckCSourceCompiles)
 string(TOUPPER "${TINYVDB_THREAD_BACKEND}" _tvdb_thread_backend)
@@ -243,7 +243,7 @@ set_target_properties(tinyvdb_mesh_ops PROPERTIES
 add_library(tinyvdb_nanovdb STATIC
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_nanovdb.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_to_nanovdb.c)
-target_include_directories(tinyvdb_nanovdb PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(tinyvdb_nanovdb PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>)
 target_link_libraries(tinyvdb_nanovdb PRIVATE tinyvdb)
 target_link_libraries(tinyvdb_nanovdb PUBLIC tinyvdb_math)
 
@@ -262,7 +262,7 @@ if(TINYVDB_USE_SYSTEM_BLOSC)
                         "Install libblosc-dev or set TINYVDB_USE_SYSTEM_BLOSC=OFF.")
   endif()
 endif()
-target_include_directories(tinyvdb PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(tinyvdb PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>)
 target_compile_definitions(tinyvdb PRIVATE TINYVDB_IO_IMPLEMENTATION MINIZ_NO_STDIO)
 
 # Optional GPU backend. It does not link Vulkan/CUDA SDK libraries and does not
@@ -470,7 +470,7 @@ if(TINYVDB_BUILD_GPU)
   add_custom_target(tinyvdb_nanovdb_device_src DEPENDS ${TINYVDB_NVDB_DEVICE_INC})
   add_library(tinyvdb_gpu_compute STATIC ${PROJECT_SOURCE_DIR}/src/tinyvdb_gpu_compute.c)
   add_dependencies(tinyvdb_gpu_compute tinyvdb_nanovdb_device_src)
-  target_include_directories(tinyvdb_gpu_compute PUBLIC ${PROJECT_SOURCE_DIR}/src)
+  target_include_directories(tinyvdb_gpu_compute PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>)
   target_include_directories(tinyvdb_gpu_compute PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
   target_link_libraries(tinyvdb_gpu_compute PUBLIC tinyvdb_mesh_ops tinyvdb_nanovdb)
   if(NOT WIN32)
@@ -480,7 +480,7 @@ if(TINYVDB_BUILD_GPU)
   add_library(tinyvdb_gpu STATIC ${PROJECT_SOURCE_DIR}/src/tinyvdb_gpu.c ${TINYVDB_GPU_SHADER_INCS})
   add_dependencies(tinyvdb_gpu tinyvdb_gpu_spv)
   set_source_files_properties(${TINYVDB_GPU_SHADER_INCS} PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
-  target_include_directories(tinyvdb_gpu PUBLIC ${PROJECT_SOURCE_DIR}/src)
+  target_include_directories(tinyvdb_gpu PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>)
   target_include_directories(tinyvdb_gpu PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
   target_link_libraries(tinyvdb_gpu PUBLIC tinyvdb_gpu_compute tinyvdb_mesh_ops tinyvdb_nanovdb)
   if(NOT WIN32)
