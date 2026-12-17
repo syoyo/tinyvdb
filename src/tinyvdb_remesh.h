@@ -35,7 +35,9 @@ typedef enum {
 
 enum {
   TVDB_REMESH_FLAG_NONE = 0,
-  /* Reject unknown flags rather than silently ignoring them. */
+  /* Build an unsigned distance field (positive closest-face distances on both
+   * sides within exterior_width; interior_width and sign are ignored). The
+   * extracted isosurface is an offset shell at options.isovalue > 0. */
   TVDB_REMESH_FLAG_UNSIGNED = 1u << 0,
   /* tinyvdb's narrow-band distances are already exact closest-face distances,
    * so OpenVDB's bump-renormalization pass has no equivalent work here; the

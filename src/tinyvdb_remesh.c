@@ -1040,18 +1040,21 @@ tvdb_status_t tvdb_mesh_remesh_ex(const tvdb_triangle_mesh *mesh,
                    TVDB_REMESH_FLAG_DISABLE_BAND_TRIMMING;
   if (options->flags & ~known)
     return remesh_error(err, TVDB_ERROR_INVALID_ARGUMENT, "unknown remesh flags");
-  if (options->flags & TVDB_REMESH_FLAG_UNSIGNED)
-    return remesh_error(err, TVDB_ERROR_INVALID_ARGUMENT,
-                        "unsigned remesh is not supported");
+  const int unsigned_distance = (options->flags & TVDB_REMESH_FLAG_UNSIGNED) != 0;
   float h = options->voxel_size;
   float ext = options->exterior_width > 0 ? options->exterior_width : 3.0f * h;
   float intr = options->interior_width > 0 ? options->interior_width : 3.0f * h;
   if (!isfinite(ext) || ext <= 0 || !isfinite(intr) || intr <= 0)
     return remesh_error(err, TVDB_ERROR_INVALID_ARGUMENT, "invalid remesh band width");
   float iso = options->isovalue;
-  if (!(iso < ext) || !(iso > -intr))
+  if (unsigned_distance) {
+    if (!(iso > 0) || !(iso < ext))
+      return remesh_error(err, TVDB_ERROR_INVALID_ARGUMENT,
+                          "unsigned remesh requires 0 < isovalue < exterior_width");
+  } else if (!(iso < ext) || !(iso > -intr)) {
     return remesh_error(err, TVDB_ERROR_INVALID_ARGUMENT,
                         "remesh isovalue is outside the narrow band");
+  }
 
   tvdb_mesh_level_set_options_t ls_opt;
   memset(&ls_opt, 0, sizeof(ls_opt));
@@ -1059,6 +1062,7 @@ tvdb_status_t tvdb_mesh_remesh_ex(const tvdb_triangle_mesh *mesh,
   ls_opt.exterior_width = ext;
   ls_opt.interior_width = intr;
   ls_opt.sign = options->sign;
+  ls_opt.unsigned_distance = unsigned_distance != 0;
   ls_opt.max_voxels = options->max_voxels;
   ls_opt.grid_name = "surface";
   tvdb_grid_t field = {0};

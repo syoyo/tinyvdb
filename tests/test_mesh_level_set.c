@@ -329,6 +329,34 @@ int main(void) {
     tvdb_grid_destroy_owned(&g3);
   }
 
+  /* Unsigned distance field: positive distances on both sides within the
+   * exterior band, class "unknown", no interior flood fill. */
+  {
+    tvdb_mesh_level_set_options_t u = o;
+    u.unsigned_distance = true;
+    u.exterior_width = 0.3f;
+    u.interior_width = 0.5f; /* ignored in unsigned mode */
+    tvdb_grid_t ug = {0};
+    tvdb_mesh_level_set_result_t ur;
+    CHECK(tvdb_mesh_to_level_set(&sphere, &u, NULL, &ug, &ur, &err) == TVDB_OK);
+    CHECK(!strcmp(grid_class(&ug), "unknown"));
+    CHECK(ur.active_voxels > 0 && value_at(&ug, 0, 0, 0) == u.exterior_width);
+    tvdb_sparse_grid sg = {0};
+    CHECK(tvdb_grid_to_sparse(&ug, &sg));
+    for (size_t i = 0; i < sg.count; ++i) {
+      const double p[3] = {sg.coords[i].x * h, sg.coords[i].y * h, sg.coords[i].z * h};
+      const double ref = fabs(sphere_sdf(p));
+      const float v = sg.values[i];
+      CHECK(v >= 0 && v < u.exterior_width && fabs(v - ref) <= 0.003);
+    }
+    tvdb_sparse_grid_free(&sg);
+    tvdb_grid_destroy_owned(&ug);
+    /* Open inputs also work: unsigned mode never evaluates winding signs. */
+    CHECK(tvdb_mesh_to_level_set(&open, &u, NULL, &ug, &ur, &err) == TVDB_OK);
+    CHECK(ur.active_voxels > 0 && value_at(&ug, 0, 0, 0) == u.exterior_width);
+    tvdb_grid_destroy_owned(&ug);
+  }
+
   /* Failures preserve out. */
   {
     tvdb_mesh_level_set_options_t bad = o;

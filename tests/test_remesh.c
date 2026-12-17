@@ -263,6 +263,38 @@ int main(void) {
     mesh_free(&ta);
     mesh_free(&tb);
 
+    /* unsigned distance field: positive distances on both sides; iso > 0
+     * extracts an offset shell with outer and inner closed surfaces. */
+    o.extraction = TVDB_REMESH_EXTRACT_OPENVDB_DUAL;
+    o.flags = TVDB_REMESH_FLAG_UNSIGNED;
+    o.voxel_size = 0.1f;
+    o.isovalue = 0.2f;
+    o.exterior_width = 0.5f;
+    o.interior_width = 0.1f; /* ignored */
+    tvdb_polygon_mesh_init(&pm);
+    CHECK(tvdb_mesh_remesh_ex(&sphere, &o, NULL, &pm, &r2, &err) == TVDB_OK);
+    tvdb_triangle_mesh_init(&tm);
+    CHECK(tvdb_polygon_mesh_to_triangles(&pm, &tm, &err) == TVDB_OK);
+    CHECK(tm.face_count > 0);
+    double vol_shell = mesh_signed_volume(&tm);
+    printf("sphere unsigned iso=0.2: closed=%d vol=%.4f faces=%zu\n",
+           is_closed_manifold(&tm), vol_shell, tm.face_count);
+    CHECK(is_closed_manifold(&tm));
+    CHECK(vol_shell > 3.5 && vol_shell < 7.5);
+    tvdb_polygon_mesh_free(&pm);
+    mesh_free(&tm);
+    /* Unsigned mode needs a positive isovalue inside the band. */
+    o.isovalue = 0.0f;
+    tvdb_polygon_mesh_init(&pm);
+    CHECK(tvdb_mesh_remesh_ex(&sphere, &o, NULL, &pm, &r2, &err) ==
+          TVDB_ERROR_INVALID_ARGUMENT);
+    CHECK(pm.vertices == NULL);
+    o.isovalue = 0.2f;
+    o.flags = TVDB_REMESH_FLAG_NONE;
+    o.interior_width = 0.3f;
+    o.exterior_width = 0.3f;
+    o.isovalue = 0.0f;
+
     /* validation errors preserve output */
     tvdb_polygon_mesh_init(&pm);
     pm.vertex_count = 0;

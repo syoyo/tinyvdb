@@ -4,6 +4,12 @@
 
 ### Added
 
+- Unsigned distance field support: `tvdb_mesh_level_set_options_t.unsigned_distance`
+  computes positive closest-face distances on both sides within
+  `exterior_width` (class `unknown`, no winding or interior flood fill), and
+  `tvdb_mesh_remesh_ex` accepts `TVDB_REMESH_FLAG_UNSIGNED` with a positive
+  `isovalue < exterior_width` to extract an offset shell. Covered by
+  `tests/test_mesh_level_set.c` and `tests/test_remesh.c`.
 - Sparse remesh pipeline `tvdb_mesh_remesh_ex` / `tvdb_mesh_remesh_triangles_ex`
   in `src/tinyvdb_remesh.{h,c}`: mesh -> narrow-band level set (`tvdb_mesh_to_level_set`,
   asymmetric world-unit bands, offset isovalue) -> dual iso-surface. Extraction
