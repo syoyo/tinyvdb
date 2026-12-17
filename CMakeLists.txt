@@ -142,6 +142,7 @@ add_library(tinyvdb_mesh_ops STATIC
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_tetmesh.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_tet_refine.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_volume.c
+  ${PROJECT_SOURCE_DIR}/src/tinyvdb_remesh.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_mesh_simplify.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_convex_decomp.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_contact.c
@@ -551,7 +552,7 @@ if(TINYVDB_BUILD_TESTS)
   add_custom_target(tinyvdb_test_fixture ALL DEPENDS "${TINYVDB_TEST_FIXTURE}")
   foreach(_test test_thread_pool test_sdf_tree test_mesh_conversion test_mesh_conversion_failure
                 test_mesh_level_set test_mesh_dual test_mesh_dual_tree test_mesh_dual_patch
-                test_mesh_dual_one test_mesh_dual_tree_one test_mesh_degenerate_sdf test_tetmesh
+                test_mesh_dual_one test_mesh_dual_tree_one test_mesh_degenerate_sdf test_remesh test_tetmesh
                 test_mesh_simplify test_convex_decomp test_contact
                 test_tet_float_range test_graded_stencil test_volume
                 test_tree_accessor)
@@ -790,7 +791,7 @@ if(TINYVDB_BUILD_TESTS)
     endif()
     find_package(TBB REQUIRED)
     find_package(Imath CONFIG REQUIRED)
-    foreach(_oracle test_tree_openvdb test_sparse_tools_openvdb test_mesh_level_set_openvdb test_io_openvdb)
+    foreach(_oracle test_tree_openvdb test_sparse_tools_openvdb test_mesh_level_set_openvdb test_remesh_openvdb test_io_openvdb)
       add_executable(${_oracle} tests/${_oracle}.cc)
       set_target_properties(${_oracle} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
       # OpenVDB's headers need exceptions and RTTI, which the project's C++

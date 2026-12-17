@@ -14,6 +14,7 @@ C and C++).
 | `tinyvdb_volume.h` | Volume access for renderers and UsdVol: grid info (class, type, transform, exact or header-only bounds), typed dense extraction with a voxel budget, nearest/trilinear sparse sampling in world or index space |
 | `tinyvdb_to_nanovdb.c` | VDB → NanoVDB FloatGrid converter (byte-compatible with libnanovdb) |
 | `tinyvdb_mesh.h` | Mesh ↔ SDF, marching cubes, manifold preprocessing |
+| `tinyvdb_remesh.h` | Sparse remesh: mesh → narrow-band level set → OpenVDB-style dual (uniform/adaptive) / DMC-1 / classic MC |
 | `tinyvdb_ops.h` | Dense ops: morphology, filtering, CSG, differential operators, Poisson PCG, advection, fast sweeping, fp64 variants |
 | `tinyvdb_sample.h` / `tinyvdb_tsdf.h` | Trilinear sampling/splatting; depth-frame TSDF fusion (single-frame and in-place multi-frame) |
 | `tinyvdb_topology.h` / `tinyvdb_ray.h` | Coarsen / refine / prune / clip / merge / pool; Amanatides–Woo DDA, ray-cast SDF, segments-along-ray, batched marching cubes |
@@ -328,6 +329,28 @@ sphere centre and the penetration depth. Contacts are sorted by decreasing
 depth (face index breaks ties) and greedily reduced so no two kept points are
 closer than `merge_dist`; the result is deterministic. Invalid radii and bad
 face indices fail with the output preserved.
+
+`tinyvdb_remesh.h` provides a sparse remesh pipeline, `tvdb_mesh_remesh_ex`:
+input triangle mesh (closed or open; winding-number sign in the level set) ->
+`tvdb_mesh_to_level_set` with voxel size and exterior/interior band widths ->
+dual iso-surface extraction at `isovalue` -> polygon mesh (vertices, quads,
+triangles). `extraction` selects the extractor: `TVDB_REMESH_EXTRACT_DMC1`
+(default; existing shell-pinned sparse DMC-1 quads), `TVDB_REMESH_EXTRACT_CLASSIC_MC`
+(existing sparse marching cubes) or `TVDB_REMESH_EXTRACT_OPENVDB_DUAL`
+(port of OpenVDB `VolumeToMesh`: edge-group dual vertices, quads and
+triangles, ambiguous-face sign correction, adaptive normal-dot cell merging
+at 2/4/8-cell blocks with `adaptivity` in [0,1], and optional relaxation of
+disoriented triangles). Output winding is normalized outward for all modes
+(raw OpenVDB dual output is inward for a negative-inside level set).
+`tvdb_polygon_mesh_to_triangles` splits quads deterministically as
+(v0,v1,v2),(v0,v2,v3); `tvdb_mesh_remesh_triangles_ex` combines both.
+Bands are world units (`0` widths select `3 * voxel_size`); `isovalue` is a
+world-distance offset and must lie inside the band. `max_voxels` bounds the
+level-set construction and `max_cells` the extraction scan. Unsigned fields
+are not supported yet. Output is deterministic and heap-owned; failure
+preserves the existing polygon mesh. An optional OpenVDB oracle test
+(`-DTINYVDB_BUILD_OPENVDB_TESTS=ON`, `test_remesh_openvdb`) compares uniform
+and adaptive output against `meshToSignedDistanceField` + `volumeToMesh`.
 
 `tvdb_mesh_convex_decompose_ex` (and its `tvdb_mesh_convex_decompose` wrapper)
 splits a mesh into convex collision parts: faces sharing a vertex are unioned

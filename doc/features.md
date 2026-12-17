@@ -61,6 +61,7 @@
 * [x] Triangle mesh to signed distance field (dense 3D grid)
 * [x] SDF to triangle mesh (marching cubes)
 * [x] Manifold preprocessing (mesh to SDF to mesh round-trip)
+* [x] Sparse OpenVDB-style remesh (`tvdb_mesh_remesh_ex`): DMC-1 wrapper, classic MC, and dual mesher with quads/triangles, adaptive normal-dot cell merging [0,1], triangle relaxation
 * [x] Configurable sign determination (flood fill or sweep)
 
 ### Grid operations (`tinyvdb_ops.h` + sibling headers)

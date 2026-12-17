@@ -11,6 +11,13 @@ Copyright Contributors to the OpenVDB Project (original I/O logic).
 Based on NanoVDB by Ken Museth. TinyVDB's I/O implementation is distributed
 under Apache-2.0, as stated in its source headers and the accompanying LICENSE.
 
+## OpenVDB VolumeToMesh tables
+
+`src/tinyvdb_vtm_tables.inc` reproduces the edge-group, adaptable-cell and
+ambiguous-face tables from `openvdb/tools/VolumeToMesh.h`
+(Copyright Contributors to the OpenVDB Project, Apache-2.0). The dual mesher
+in `src/tinyvdb_remesh.c` is a C11 port of that algorithm.
+
 ## miniz
 
 From src/miniz.c (MIT permission notice):

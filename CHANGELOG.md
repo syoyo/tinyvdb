@@ -4,6 +4,15 @@
 
 ### Added
 
+- Sparse remesh pipeline `tvdb_mesh_remesh_ex` / `tvdb_mesh_remesh_triangles_ex`
+  in `src/tinyvdb_remesh.{h,c}`: mesh -> narrow-band level set (`tvdb_mesh_to_level_set`,
+  asymmetric world-unit bands, offset isovalue) -> dual iso-surface. Extraction
+  modes: shell-pinned DMC-1 quads (default), sparse classic MC, and an
+  OpenVDB-compatible `VolumeToMesh` port (edge-group dual vertices, quads +
+  triangles, ambiguous-face sign correction, adaptive normal-dot cell merging
+  over 2/4/8-cell blocks, optional relaxDisorientedTriangles). Tables are from
+  OpenVDB (Apache-2.0, `tinyvdb_vtm_tables.inc`). Optional OpenVDB oracle test
+  `test_remesh_openvdb` behind `TINYVDB_BUILD_OPENVDB_TESTS`.
 - `tvdb_gpu_dispatch_resident_record` records a resident Vulkan dispatch batch
   into a caller-owned command buffer without submitting or waiting. Its returned
   handle retains descriptors and copied uniforms until the caller has completed
