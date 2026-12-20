@@ -144,6 +144,7 @@ add_library(tinyvdb_mesh_ops STATIC
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_volume.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_remesh.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_mesh_simplify.c
+  ${PROJECT_SOURCE_DIR}/src/tinyvdb_hull.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_convex_decomp.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_contact.c
   ${PROJECT_SOURCE_DIR}/src/tvdb_memory.c)
@@ -553,7 +554,7 @@ if(TINYVDB_BUILD_TESTS)
   foreach(_test test_thread_pool test_sdf_tree test_mesh_conversion test_mesh_conversion_failure
                 test_mesh_level_set test_mesh_dual test_mesh_dual_tree test_mesh_dual_patch
                 test_mesh_dual_one test_mesh_dual_tree_one test_mesh_degenerate_sdf test_remesh test_tetmesh
-                test_mesh_simplify test_convex_decomp test_contact
+                test_mesh_simplify test_mesh_hull test_convex_decomp test_contact
                 test_tet_float_range test_graded_stencil test_volume
                 test_tree_accessor)
     add_executable(${_test} ${PROJECT_SOURCE_DIR}/tests/${_test}.c)
@@ -1094,6 +1095,12 @@ if(TINYVDB_BUILD_BENCH)
 endif()
 
 # Examples
+option(TINYVDB_BUILD_HULL_TOOL "Build the tvdb_hull simplified hull command-line tool" ON)
+if(TINYVDB_BUILD_HULL_TOOL)
+  add_executable(tvdb_hull ${PROJECT_SOURCE_DIR}/examples/hull/tvdb_hull.c)
+  target_link_libraries(tvdb_hull PRIVATE tinyvdb_mesh_ops)
+endif()
+
 if(TINYVDB_BUILD_EXAMPLES)
   add_subdirectory(examples/vdbdump)
   add_subdirectory(examples/nanovdbdump)
