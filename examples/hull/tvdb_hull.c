@@ -15,9 +15,33 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 #include "tinyvdb_hull.h"
+
+/* Seconds of a monotonic clock. MSVC has no clock_gettime. */
+static double now_seconds(void) {
+#ifdef _WIN32
+  LARGE_INTEGER f, c;
+  QueryPerformanceFrequency(&f);
+  QueryPerformanceCounter(&c);
+  return (double)c.QuadPart / (double)f.QuadPart;
+#else
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+#endif
+}
 
 static int push_vertex(tvdb_triangle_mesh *m, float x, float y, float z) {
   if (m->vertex_count == m->vertex_capacity) {
@@ -159,11 +183,9 @@ int main(int argc, char **argv) {
   tvdb_hull_result_t r;
   tvdb_error_t err;
   memset(&err, 0, sizeof(err));
-  struct timespec t0, t1;
-  clock_gettime(CLOCK_MONOTONIC, &t0);
+  double t0 = now_seconds();
   tvdb_status_t st = tvdb_mesh_hull_ex(&in, &o, NULL, &out, &r, &err);
-  clock_gettime(CLOCK_MONOTONIC, &t1);
-  double secs = (double)(t1.tv_sec - t0.tv_sec) + 1e-9 * (double)(t1.tv_nsec - t0.tv_nsec);
+  double secs = now_seconds() - t0;
   if (st != TVDB_OK) {
     printf("{\"status\":%d,\"error\":\"%s\"}\n", (int)st, err.message);
     return 1;
