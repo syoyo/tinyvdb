@@ -210,6 +210,8 @@ int main(void) {
     CHECK(prim03 <= uniform_quads + uniform_tris);
     CHECK(prim07 <= prim03 + 10);
     tvdb_polygon_mesh_free(&prev);
+    tvdb_polygon_mesh_free(&pm);
+    mesh_free(&tm);
 
     /* Offset isovalue: positive iso expands (outside positive), negative
      * iso shrinks the extracted body. */
