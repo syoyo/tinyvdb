@@ -4,6 +4,11 @@
 
 ### Added
 
+- Brick trees for ray tracing (`tinyvdb_bricks.h`, `tinyvdb_bricks_device.h`):
+  `tvdb_bricks_create` flattens a scalar grid into 128^3 nodes and 8^3 bricks
+  (float, or 16 or 8 bits per value, optionally at reduced resolution), with a
+  bound per brick on trilinear lookups. The device header traverses them on the
+  host, CUDA and HIP. Covered by `tests/test_bricks.c`.
 - Unsigned distance field support: `tvdb_mesh_level_set_options_t.unsigned_distance`
   computes positive closest-face distances on both sides within
   `exterior_width` (class `unknown`, no winding or interior flood fill), and

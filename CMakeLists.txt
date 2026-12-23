@@ -142,6 +142,7 @@ add_library(tinyvdb_mesh_ops STATIC
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_tetmesh.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_tet_refine.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_volume.c
+  ${PROJECT_SOURCE_DIR}/src/tinyvdb_bricks.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_remesh.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_mesh_simplify.c
   ${PROJECT_SOURCE_DIR}/src/tinyvdb_hull.c
@@ -691,6 +692,10 @@ if(TINYVDB_BUILD_TESTS)
   target_link_libraries(test_grid_from_sparse PRIVATE tinyvdb_mesh_ops tinyvdb)
   add_test(NAME test_grid_from_sparse
            COMMAND test_grid_from_sparse ${TINYVDB_TEST_FIXTURE})
+
+  add_executable(test_bricks ${PROJECT_SOURCE_DIR}/tests/test_bricks.c)
+  target_link_libraries(test_bricks PRIVATE tinyvdb_mesh_ops tinyvdb)
+  add_test(NAME test_bricks COMMAND test_bricks ${TINYVDB_TEST_FIXTURE})
 
   add_executable(test_bool_leaf_origin ${PROJECT_SOURCE_DIR}/tests/test_bool_leaf_origin.c)
   target_link_libraries(test_bool_leaf_origin PRIVATE tinyvdb_mesh_ops tinyvdb)

@@ -11,6 +11,7 @@ C and C++).
 |--------|-------------|
 | `tinyvdb_io.h` | OpenVDB read/write with custom allocator + mmap support |
 | `tinyvdb_nanovdb.h` | NanoVDB read/write, VDB → NanoVDB conversion (float, double, int32, int64, vec3f, vec3d, mask), hierarchical accessor, trilinear sampler, CRC32, Gaussian-splat rasterizer (CPU forward+backward) |
+| `tinyvdb_bricks.h`, `tinyvdb_bricks_device.h` | Brick trees for ray tracing: a scalar grid as flat arrays (128^3 nodes, 8^3 bricks; float, 16 or 8 bits), traversal that skips empty nodes, one-brick trilinear lookups and a bound per brick for delta tracking; the device header compiles for C, CUDA and HIP |
 | `tinyvdb_volume.h` | Volume access for renderers and UsdVol: grid info (class, type, transform, exact or header-only bounds), typed dense extraction with a voxel budget, nearest/trilinear sparse sampling in world or index space |
 | `tinyvdb_to_nanovdb.c` | VDB → NanoVDB FloatGrid converter (byte-compatible with libnanovdb) |
 | `tinyvdb_mesh.h` | Mesh ↔ SDF, marching cubes, manifold preprocessing |
