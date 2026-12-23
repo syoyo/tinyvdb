@@ -11,11 +11,24 @@
 extern "C" {
 #endif
 
+#define TVDB_BRICKS_FIELDS 8
+
+/* The value of a voxel from the values of the grids there (unfiltered: negative values and NaN
+ * included). Called from several threads at once. */
+typedef float (*tvdb_bricks_map)(void *user, const int32_t ijk[3], const float *values);
+
 typedef struct {
   int bits;         /* per value: 0 or 32 (float), 16 or 8 (quantized per brick) */
   int stride;       /* voxels averaged per axis; 0 or 1: all, 2: half the resolution */
   int keep_negative;/* else negative values read 0; NaN and infinities always do */
   size_t max_bytes; /* fail with TVDB_ERROR_OUT_OF_MEMORY above it; 0: no limit */
+  /* A grid computed from others: map is called for every voxel that is active in one of them, and
+   * others read 0. values[0] is the grid argument's, the rest are of `more`, which must have the
+   * same transform. */
+  tvdb_bricks_map map;
+  void *map_user;
+  const tvdb_grid_t *const *more;
+  int num_more;     /* at most TVDB_BRICKS_FIELDS - 1 */
 } tvdb_bricks_options;
 
 typedef struct {

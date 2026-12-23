@@ -54,7 +54,7 @@ static int compare(const tvdb_grid_t *grid, int bits, double tolerance) {
   tvdb_volume_sampler_t *s;
   CHECK(tvdb_volume_sampler_create(grid, &s, &err) == TVDB_OK);
   tvdb_bricks b;
-  const tvdb_bricks_options opt = {bits, 1, 0, 0};
+  const tvdb_bricks_options opt = {.bits = bits, .stride = 1, .max_bytes = 0};
   CHECK(tvdb_bricks_create(grid, &opt, &b, &err) == TVDB_OK);
   const tvdb_bricks_view *v = &b.view;
   /* lookups */
@@ -125,11 +125,11 @@ static int compare(const tvdb_grid_t *grid, int bits, double tolerance) {
   printf("%d bits: %zu nodes, %zu bricks, %.2f MB, worst lookup %.2e of the maximum\n", bits, b.nodes, b.bricks, (double)b.bytes / 1048576, worst / b.max_value);
   /* the limit */
   tvdb_bricks small;
-  const tvdb_bricks_options tight = {bits, 1, 0, b.bytes / 2};
+  const tvdb_bricks_options tight = {.bits = bits, .stride = 1, .max_bytes = b.bytes / 2};
   CHECK(tvdb_bricks_create(grid, &tight, &small, &err) == TVDB_ERROR_OUT_OF_MEMORY && !small.top);
   /* half the resolution keeps the integral over space */
   tvdb_bricks h;
-  const tvdb_bricks_options half = {bits, 2, 0, 0};
+  const tvdb_bricks_options half = {.bits = bits, .stride = 2, .max_bytes = 0};
   CHECK(tvdb_bricks_create(grid, &half, &h, &err) == TVDB_OK);
   double sum[2] = {0, 0};
   for (int k = 0; k < 2; ++k) {
@@ -148,6 +148,41 @@ static int compare(const tvdb_grid_t *grid, int bits, double tolerance) {
   return 0;
 }
 
+/* a grid computed from two others with different extents */
+static float combine(void *user, const int32_t c[3], const float *v) {
+  return *(const float *)user * v[0] * v[0] + fabsf(v[1]) + 0.25f * (float)(c[0] & 3);
+}
+static int mapped(const tvdb_grid_t *a, const tvdb_grid_t *b2) {
+  tvdb_error_t err = {0};
+  float k = 0.5f;
+  tvdb_volume_sampler_t *s[2];
+  CHECK(tvdb_volume_sampler_create(a, &s[0], &err) == TVDB_OK && tvdb_volume_sampler_create(b2, &s[1], &err) == TVDB_OK);
+  tvdb_bricks b;
+  const tvdb_bricks_options opt = {.map = combine, .map_user = &k, .more = &b2, .num_more = 1};
+  CHECK(tvdb_bricks_create(a, &opt, &b, &err) == TVDB_OK);
+  size_t both = 0, one = 0;
+  for (int z = -2; z <= (int)b.view.box_hi[2] + 2; ++z)
+    for (int y = -2; y <= (int)b.view.box_hi[1] + 2; ++y)
+      for (int x = -2; x <= (int)b.view.box_hi[0] + 2; ++x) {
+        const float p[3] = {(float)x, (float)y, (float)z};
+        const int32_t c[3] = {x + b.view.org[0], y + b.view.org[1], z + b.view.org[2]};
+        float v[2] = {0, 0};
+        int on[2] = {0, 0};
+        for (int g = 0; g < 2; ++g) tvdb_volume_sampler_get(s[g], c, &v[g], &on[g]);
+        const float want = on[0] || on[1] ? combine(&k, c, v) : 0.0f;
+        CHECK(fabsf(tvdb_bricks_sample(&b.view, p) - want) <= 1e-6f * (1 + want));
+        both += on[0] && on[1];
+        one += on[0] != on[1];
+      }
+  CHECK(both && one);
+  tvdb_bricks_free(&b);
+  tvdb_volume_sampler_destroy(s[0]);
+  tvdb_volume_sampler_destroy(s[1]);
+  const tvdb_bricks_options none = {.more = &b2, .num_more = 1};
+  CHECK(tvdb_bricks_create(a, &none, &b, &err) == TVDB_ERROR_INVALID_ARGUMENT);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   tvdb_error_t err = {0};
   /* a solid sphere (tiles inside, negative values as 0) and a grid from a file */
@@ -155,6 +190,17 @@ int main(int argc, char **argv) {
   CHECK(sdf_fixture_cube(&grid, 40, 1, 0));
   for (int bits = 8; bits <= 32; bits *= 2)
     if (compare(&grid, bits, bits == 32 ? 2e-6 : bits == 16 ? 2e-5 : 4e-3)) return 1;
+  tvdb_grid_t small, other;
+  CHECK(sdf_fixture_cube(&small, 24, 1, 0) && sdf_fixture_cube(&other, 24, 1, 0));
+  for (int a = 0; a < 3; ++a) other.transform.scale_values[a] *= 2, other.transform.voxel_size[a] *= 2;
+  if (mapped(&grid, &small) || mapped(&small, &grid)) return 1;
+  tvdb_bricks no;
+  const tvdb_grid_t *more = &other;
+  float k = 1;
+  const tvdb_bricks_options differ = {.map = combine, .map_user = &k, .more = &more, .num_more = 1};
+  CHECK(tvdb_bricks_create(&grid, &differ, &no, &err) == TVDB_ERROR_UNSUPPORTED_TRANSFORM);
+  tvdb_grid_destroy_owned(&small);
+  tvdb_grid_destroy_owned(&other);
   tvdb_grid_destroy_owned(&grid);
   if (argc > 1) {
     tvdb_file_t f = {0};

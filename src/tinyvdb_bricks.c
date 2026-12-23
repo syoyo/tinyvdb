@@ -13,10 +13,13 @@
 #define BRICKS_SLACK (1.0f + 2e-6f)
 
 typedef struct {
-  const tvdb_grid_t *grid;
-  const tvdb_tree_index *ix;
-  tvdb_value_type_t vt;
-  int comps, stride, bits, keep_negative;
+  const tvdb_grid_t *grid[TVDB_BRICKS_FIELDS];
+  tvdb_tree_index ix[TVDB_BRICKS_FIELDS];
+  tvdb_value_type_t vt[TVDB_BRICKS_FIELDS];
+  int comps[TVDB_BRICKS_FIELDS], grids;
+  tvdb_bricks_map map;
+  void *user;
+  int stride, bits, keep_negative;
   int32_t lo[3], hi[3];   /* active box, inclusive, in cells of stride^3 voxels */
   int32_t vlo[3], vhi[3]; /* in voxels */
   tvdb_bricks *b;
@@ -35,19 +38,31 @@ static tvdb_status_t bricks_error(tvdb_error_t *err, tvdb_status_t st, const cha
 
 static int32_t floor_div(int32_t a, int32_t b) { return a >= 0 ? a / b : -((-(int64_t)a + b - 1) / b); }
 
-static float voxel(const bricks_job *j, tvdb_tree_accessor *acc, const int32_t c[3]) {
-  const uint8_t *bytes;
-  const tvdb_value_t *v;
-  float x[3] = {0, 0, 0};
-  tvdb_tree_accessor_lookup(acc, c, &bytes, &v, NULL);
-  tvdb_volume_value(j->vt, bytes, v, x);
-  float r = j->comps == 1 ? x[0] : sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+typedef struct { tvdb_tree_accessor of[TVDB_BRICKS_FIELDS]; } readers;
+static void readers_init(const bricks_job *j, readers *r) {
+  for (int g = 0; g < j->grids; ++g) tvdb_tree_accessor_init(&r->of[g], &j->ix[g]);
+}
+
+static float voxel(const bricks_job *j, readers *in, const int32_t c[3]) {
+  float value[TVDB_BRICKS_FIELDS], r;
+  int any = 0;
+  for (int g = 0; g < j->grids; ++g) {
+    const uint8_t *bytes;
+    const tvdb_value_t *v;
+    float x[3] = {0, 0, 0};
+    int active = 0;
+    tvdb_tree_accessor_lookup(&in->of[g], c, &bytes, &v, &active);
+    tvdb_volume_value(j->vt[g], bytes, v, x);
+    value[g] = j->comps[g] == 1 ? x[0] : sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    any |= active;
+  }
+  r = !j->map ? value[0] : any ? j->map(j->user, c, value) : 0.0f;
   if (!isfinite(r) || (r < 0.0f && !j->keep_negative)) r = 0.0f;
   return r;
 }
 
 /* The value of cell c: the mean of its voxels, those outside the active box being 0. */
-static float cell_value(const bricks_job *j, tvdb_tree_accessor *acc, const int32_t c[3]) {
+static float cell_value(const bricks_job *j, readers *acc, const int32_t c[3]) {
   for (int a = 0; a < 3; ++a)
     if (c[a] < j->lo[a] || c[a] > j->hi[a]) return 0.0f;
   if (j->stride == 1) return voxel(j, acc, c);
@@ -67,8 +82,8 @@ static float cell_value(const bricks_job *j, tvdb_tree_accessor *acc, const int3
 static void fill_bricks(size_t begin, size_t end, void *user) {
   bricks_job *j = (bricks_job *)user;
   tvdb_bricks *b = j->b;
-  tvdb_tree_accessor acc;
-  tvdb_tree_accessor_init(&acc, j->ix);
+  readers acc;
+  readers_init(j, &acc);
   for (size_t n = begin; n < end; ++n) {
     const uint32_t slot = j->at[n], k = slot & 4095u;
     const int32_t *o = j->pos + 3 * (slot >> 12);
@@ -138,18 +153,28 @@ static int mark_region(bricks_job *j, uint8_t **nodes, const int64_t o[3], int64
   return mark(j, nodes, lo, hi);
 }
 
-static int mark_tree(bricks_job *j, uint8_t **nodes) {
-  const tvdb_tree_t *t = &j->grid->tree;
-  const tvdb_tree_index *ix = j->ix;
-  tvdb_tree_accessor acc;
-  tvdb_tree_accessor_init(&acc, ix);
+/* Does a tile hold anything? With a map its value may vary inside, so being active is enough. */
+static int tile(const bricks_job *j, int grid, readers *acc, const int32_t c[3]) {
+  if (!j->map) return voxel(j, acc, c) != 0.0f;
+  int active = 0;
+  const uint8_t *bytes;
+  const tvdb_value_t *v;
+  tvdb_tree_accessor_lookup(&acc->of[grid], c, &bytes, &v, &active);
+  return active;
+}
+
+static int mark_tree(bricks_job *j, int grid, uint8_t **nodes) {
+  const tvdb_tree_t *t = &j->grid[grid]->tree;
+  const tvdb_tree_index *ix = &j->ix[grid];
+  readers acc;
+  readers_init(j, &acc);
   for (size_t n = 0; n < t->num_nodes; ++n) {
     const tvdb_tree_node_t *node = &t->nodes[n];
     if (node->type == TVDB_NODE_ROOT) {
       for (uint32_t i = 0; i < node->u.root.num_tiles; ++i) {
         const int32_t *c = node->u.root.tile_origins + 3 * i;
         const int64_t o[3] = {c[0], c[1], c[2]};
-        if (voxel(j, &acc, c) != 0.0f && !mark_region(j, nodes, o, ix->span[1])) return 0;
+        if (tile(j, grid, &acc, c) && !mark_region(j, nodes, o, ix->span[1])) return 0;
       }
       continue;
     }
@@ -168,7 +193,7 @@ static int mark_tree(bricks_job *j, uint8_t **nodes) {
       const int64_t o[3] = {org[0] + span * (i >> (2 * L)), org[1] + span * ((i >> L) & ((1 << L) - 1)),
                             org[2] + span * (i & ((1 << L) - 1))};
       const int32_t c[3] = {(int32_t)o[0], (int32_t)o[1], (int32_t)o[2]};
-      if (voxel(j, &acc, c) != 0.0f && !mark_region(j, nodes, o, span)) return 0;
+      if (tile(j, grid, &acc, c) && !mark_region(j, nodes, o, span)) return 0;
     }
   }
   return 1;
@@ -198,9 +223,13 @@ static int invert(const double m[3][4], double inv[3][4]) {
   return 1;
 }
 
+static void drop_indices(bricks_job *j) {
+  for (int g = 0; g < j->grids; ++g) tvdb_tree_index_destroy(&j->ix[g]);
+}
+
 tvdb_status_t tvdb_bricks_create(const tvdb_grid_t *grid, const tvdb_bricks_options *options, tvdb_bricks *out,
                                  tvdb_error_t *err) {
-  const tvdb_bricks_options none = {0, 0, 0, 0}, *opt = options ? options : &none;
+  const tvdb_bricks_options none = {0}, *opt = options ? options : &none;
   if (!out) return bricks_error(err, TVDB_ERROR_INVALID_ARGUMENT, "null output");
   memset(out, 0, sizeof(*out));
   const int bits = opt->bits ? opt->bits : 32, stride = opt->stride ? opt->stride : 1;
@@ -217,22 +246,42 @@ tvdb_status_t tvdb_bricks_create(const tvdb_grid_t *grid, const tvdb_bricks_opti
   if (!info.has_transform || !invert((const double(*)[4])m, inv))
     return bricks_error(err, TVDB_ERROR_UNSUPPORTED_TRANSFORM, "grid transform is not invertible");
   if (!info.has_bounds) return bricks_error(err, TVDB_ERROR_INVALID_ARGUMENT, "grid has no active voxels");
-  tvdb_volume_sampler_t *check = NULL; /* rejects value types without a scalar or vector value */
-  st = tvdb_volume_sampler_create(grid, &check, err);
-  if (st != TVDB_OK) return st;
-  tvdb_volume_sampler_destroy(check);
-  tvdb_tree_index ix;
-  st = tvdb_tree_index_create(grid, 0, &ix, err);
-  if (st != TVDB_OK) return st;
-
+  if (opt->num_more < 0 || opt->num_more >= TVDB_BRICKS_FIELDS || (opt->num_more && (!opt->map || !opt->more)))
+    return bricks_error(err, TVDB_ERROR_INVALID_ARGUMENT, "invalid brick options");
   tvdb_bricks b;
   memset(&b, 0, sizeof(b));
   bricks_job j;
   memset(&j, 0, sizeof(j));
-  j.grid = grid;
-  j.ix = &ix;
-  j.vt = info.value_type;
-  j.comps = info.components;
+  j.map = opt->map;
+  j.user = opt->map_user;
+  for (int g = 0; g <= opt->num_more; ++g) {
+    tvdb_grid_info_t more = info;
+    tvdb_volume_sampler_t *check = NULL; /* rejects value types without a scalar or vector value */
+    j.grid[g] = g ? opt->more[g - 1] : grid;
+    if (g) {
+      st = j.grid[g] ? tvdb_grid_get_info(j.grid[g], &more, err) : bricks_error(err, TVDB_ERROR_INVALID_ARGUMENT, "null grid");
+      if (st == TVDB_OK && (!more.has_tree || !more.has_transform))
+        st = bricks_error(err, TVDB_ERROR_INVALID_ARGUMENT, "grid tree not decoded (tvdb_read_grid)");
+      for (int k = 0; st == TVDB_OK && k < 12; ++k) {
+        const double p = info.index_to_world[k / 4][k % 4], q = more.index_to_world[k / 4][k % 4];
+        if (fabs(p - q) > 1e-6 * (fabs(p) + fabs(q))) st = bricks_error(err, TVDB_ERROR_UNSUPPORTED_TRANSFORM, "the grids have different transforms");
+      }
+      for (int a = 0; a < 3 && more.has_bounds; ++a) {
+        if (more.index_min[a] < info.index_min[a]) info.index_min[a] = more.index_min[a];
+        if (more.index_max[a] > info.index_max[a]) info.index_max[a] = more.index_max[a];
+      }
+    }
+    if (st == TVDB_OK) st = tvdb_volume_sampler_create(j.grid[g], &check, err);
+    tvdb_volume_sampler_destroy(check);
+    if (st == TVDB_OK) st = tvdb_tree_index_create(j.grid[g], 0, &j.ix[g], err);
+    if (st != TVDB_OK) {
+      drop_indices(&j);
+      return st;
+    }
+    j.vt[g] = more.value_type;
+    j.comps[g] = more.components;
+    j.grids = g + 1;
+  }
   j.stride = stride;
   j.bits = bits;
   j.keep_negative = opt->keep_negative;
@@ -250,7 +299,7 @@ tvdb_status_t tvdb_bricks_create(const tvdb_grid_t *grid, const tvdb_bricks_opti
     b.view.box_hi[a] = (float)(j.hi[a] + 1 - b.view.org[a]);
     b.tops *= (size_t)b.view.dim[a];
     if (b.tops > ((size_t)1 << 26)) {
-      tvdb_tree_index_destroy(&ix);
+      drop_indices(&j);
       return bricks_error(err, TVDB_ERROR_OUT_OF_MEMORY, "grid extent too large for a brick tree");
     }
   }
@@ -258,7 +307,9 @@ tvdb_status_t tvdb_bricks_create(const tvdb_grid_t *grid, const tvdb_bricks_opti
   uint8_t **marks = (uint8_t **)calloc(tops, sizeof(*marks));
   tvdb_thread_pool_t *pool = NULL;
   st = TVDB_ERROR_OUT_OF_MEMORY;
-  if (!marks || !mark_tree(&j, marks)) goto done;
+  if (!marks) goto done;
+  for (int g = 0; g < j.grids; ++g)
+    if (!mark_tree(&j, g, marks)) goto done;
   for (size_t t = 0; t < b.tops; ++t) {
     if (!marks[t]) continue;
     b.nodes++;
@@ -351,6 +402,6 @@ done:
   free(j.pos);
   free(j.flat);
   tvdb_bricks_free(&b);
-  tvdb_tree_index_destroy(&ix);
+  drop_indices(&j);
   return st;
 }
